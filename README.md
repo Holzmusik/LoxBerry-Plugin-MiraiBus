@@ -73,6 +73,28 @@ Werte in Anzeige-Einheit; der Faktor wird beim Schreiben zurückgerechnet.
 Ein Gerät gilt erst nach 3 komplett fehlgeschlagenen Abfragen in Folge als
 offline, einzelne Aussetzer auf dem Bus lösen also keinen Alarm aus.
 
+## MQTT über TLS
+
+Wie bei abfallio und MiraiBridge: TLS ist opt-in und wird komplett in der
+Web-UI eingerichtet (Seite **MQTT → Verschlüsselung**), ohne Terminal.
+
+1. TLS einschalten, TLS-Port eintragen (meist 8883).
+2. Bei einem Broker mit selbst ausgestelltem Zertifikat (z. B. LoxBerrys
+   Mosquitto) dessen Zertifikat bzw. CA-Datei hochladen. Ohne Upload gelten die
+   öffentlichen Zertifizierungsstellen des Systems.
+3. Speichern, **Verbindung testen**. Der Test meldet verständlich, was nicht
+   passt (Zertifikat nicht vertrauenswürdig, falscher Name, abgelaufen,
+   TLS-/Klartext-Port vertauscht, Zugangsdaten falsch, Broker nicht
+   erreichbar). Ist das Zertifikat auf einen anderen Namen ausgestellt als
+   den eingetragenen Host (typisch: Host `127.0.0.1`, Zertifikat `loxberry`),
+   schlägt er den passenden **Zertifikatsnamen** vor.
+
+Zertifikate werden immer geprüft (keine Abkürzung über ungeprüfte
+Verbindungen), mindestens TLS 1.2. Das Zertifikat liegt als
+`config/plugins/miraibus/mqtt-ca.pem` und übersteht Updates. Ist TLS an, aber
+das Zertifikat nicht lesbar, verbindet sich der Dienst nicht, statt heimlich
+auf Klartext zurückzufallen.
+
 ## Register
 
 | Feld | Bedeutung |
@@ -98,6 +120,7 @@ nicht an einem echten Zähler geprüft.
 | `daemon/internal/bus` | Port-Worker: Abfragen, Schreiben, Diagnose, Scan |
 | `daemon/internal/regs` | Datentypen, Wortfolge, Skalierung, Zusammenfassen von Anfragen |
 | `daemon/internal/bridge` | MQTT |
+| `daemon/internal/mqtttls` | TLS: Zertifikat prüfen/ablegen, Verbindungstest mit Fehlerart |
 | `daemon/internal/api` | lokale HTTP-Schnittstelle für die Web-UI (127.0.0.1:8571, Token aus `api.token`) |
 | `daemon/internal/config/hardware.go` | liest `hardware.json` von MiraiBase (Schnittstellen-Besitzer) |
 | `templates/devices/` | Gerätevorlagen |

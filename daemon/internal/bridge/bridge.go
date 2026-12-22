@@ -13,7 +13,6 @@
 package bridge
 
 import (
-	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 
 	"miraibus/internal/bus"
 	"miraibus/internal/config"
+	"miraibus/internal/mqtttls"
 )
 
 // resyncInterval: so oft geht jeder Topic auch unveraendert raus -
@@ -69,7 +69,17 @@ func (b *Bridge) Connect() {
 	}
 	statusTopic := b.prefix + "bridge/status"
 	opts := mqtt.NewClientOptions()
-	opts.AddBroker(fmt.Sprintf("tcp://%s:%d", b.cfg.Host, b.cfg.Port))
+	opts.AddBroker(b.cfg.Broker())
+	if b.cfg.TLS {
+		tc, err := mqtttls.Config(b.cfg.CAFile, b.cfg.Servername)
+		if err != nil {
+			// Ohne lesbares Zertifikat lieber gar nicht verbinden als
+			// heimlich auf Klartext zurueckfallen.
+			log.Printf("mqtt: TLS aktiviert, aber %v - bitte Zertifikat in der Web-UI (Seite MQTT) neu hochladen", err)
+			return
+		}
+		opts.SetTLSConfig(tc)
+	}
 	opts.SetClientID(b.cfg.ClientID)
 	if b.cfg.Username != "" {
 		opts.SetUsername(b.cfg.Username)
@@ -80,7 +90,7 @@ func (b *Bridge) Connect() {
 	opts.SetConnectRetry(true)
 	opts.SetConnectRetryInterval(5 * time.Second)
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
-		log.Printf("mqtt: verbunden (%s:%d)", b.cfg.Host, b.cfg.Port)
+		log.Printf("mqtt: verbunden (%s)", b.cfg.Broker())
 		b.reg.SetMQTTConnected(true)
 		c.Publish(statusTopic, 1, true, "online")
 		c.Subscribe(b.prefix+"device/+/set/+", 1, b.onSet)

@@ -309,6 +309,32 @@ print <<'HTML';
       </div>
     </div>
     <div class="card">
+      <div class="card-title">Verschlüsselung (TLS)</div>
+      <div class="checkfield"><div class="toggle" id="mqtt_tls" onclick="toggleSwitch('mqtt_tls')"></div><label onclick="toggleSwitch('mqtt_tls')">MQTT über TLS (verschlüsselt)</label></div>
+      <div class="hint">Empfohlen, sobald der Broker einen TLS-Zugang anbietet (meist Port 8883). Ohne TLS gehen Messwerte und Zugangsdaten im Klartext durchs Netz.</div>
+      <div id="tls-fields">
+        <div class="divider"></div>
+        <div class="row">
+          <div class="field" style="max-width:160px"><label>TLS-Port</label><input type="number" id="mqtt_tls_port" data-role="none" placeholder="8883" onchange="markDirty()"></div>
+          <div class="field"><label>Zertifikatsname (nur falls nötig)</label><input type="text" id="mqtt_tls_servername" data-role="none" placeholder="leer = Broker-Host" onchange="markDirty()"></div>
+        </div>
+        <div class="hint">Zertifikatsname: nur ausfüllen, wenn das Broker-Zertifikat auf einen anderen Namen ausgestellt ist als den eingetragenen Host (z.B. Host 127.0.0.1, Zertifikat „loxberry“). Der Verbindungstest schlägt den passenden Namen vor.</div>
+        <div class="divider"></div>
+        <label style="font-size:13px;font-weight:600">Broker- bzw. CA-Zertifikat</label>
+        <div id="ca-info" class="hint" style="margin:6px 0">...</div>
+        <div class="btn-group">
+          <input type="file" id="ca-file" data-role="none" accept=".pem,.crt,.cer,.der" style="display:none" onchange="uploadCa(this)">
+          <button class="btn btn-secondary" onclick="document.getElementById('ca-file').click()">Zertifikat hochladen</button>
+          <button class="btn btn-secondary" id="btn-ca-remove" onclick="removeCa()">Zertifikat entfernen</button>
+        </div>
+        <div class="hint">Für einen Broker mit selbst ausgestelltem Zertifikat (z.B. LoxBerrys Mosquitto) dessen Zertifikat bzw. CA-Datei (.crt/.pem) hier hochladen. Ohne hochgeladenes Zertifikat gelten die üblichen öffentlichen Zertifizierungsstellen des Systems. Zertifikate werden immer geprüft.</div>
+      </div>
+      <div class="divider"></div>
+      <div class="btn-group"><button class="btn btn-secondary" onclick="testMqtt()">Verbindung testen</button></div>
+      <div class="hint">Der Test nutzt die <strong>gespeicherten</strong> Einstellungen - vorher speichern.</div>
+      <div id="mqtt-test-result"></div>
+    </div>
+    <div class="card">
       <div class="card-title">Topic-Schema</div>
       <pre class="plain">&lt;prefix&gt;bridge/status                  online / offline (Last Will)
 &lt;prefix&gt;port/&lt;port&gt;/state              ok / error
@@ -466,6 +492,8 @@ function applyLocalBrokerVisibility() {
   const local = isToggled('use_local_broker');
   document.getElementById('local-broker-bar').style.display = local ? '' : 'none';
   document.getElementById('external-broker-fields').style.display = local ? 'none' : '';
+  const tf = document.getElementById('tls-fields');
+  if (tf) tf.style.display = isToggled('mqtt_tls') ? '' : 'none';
 }
 
 // ── Zustand ─────────────────────────────────────────────────────────────────
@@ -537,7 +565,89 @@ function fillMqtt() {
   document.getElementById('topic_prefix').value = m.topic_prefix || 'miraibus/';
   document.getElementById('client_id').value = m.client_id || 'miraibus';
   document.getElementById('local-broker-info').textContent = 'MQTT-Broker (aus LoxBerry): ' + (CFG.local_broker_info || 'nicht konfiguriert');
+  setToggled('mqtt_tls', !!m.tls);
+  document.getElementById('mqtt_tls_port').value = m.tls_port || 8883;
+  document.getElementById('mqtt_tls_servername').value = m.tls_servername || '';
   applyLocalBrokerVisibility();
+  loadCaInfo();
+}
+
+// ── MQTT über TLS (wie abfallio/MiraiBridge: kein Terminal nötig) ───────────
+async function loadCaInfo() {
+  const r = await api('mqtt_ca_info');
+  const el = document.getElementById('ca-info');
+  document.getElementById('btn-ca-remove').style.display = r && r.info ? '' : 'none';
+  if (!r || !r.info) { el.textContent = 'Kein Zertifikat hochgeladen (es gelten die öffentlichen Zertifizierungsstellen des Systems).'; return; }
+  const i = r.info;
+  el.innerHTML = '<strong>' + esc(i.subject) + '</strong>' +
+    (i.is_ca ? ' (Zertifizierungsstelle)' : (i.self_signed ? ' (selbst ausgestellt)' : ', ausgestellt von ' + esc(i.issuer))) +
+    '<br>gültig für: <span class="mono">' + esc((i.names || []).join(', ') || '-') + '</span>' +
+    '<br>gültig bis: ' + esc(i.valid_to) + (i.expired ? ' <span class="badge err">abgelaufen</span>' : '') +
+    (i.count > 1 ? '<br>' + i.count + ' Zertifikate in der Datei (Kette)' : '');
+}
+async function uploadCa(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  if (f.size > 65536) { toast('Datei zu groß - das ist kein Zertifikat', false); return; }
+  const fd = new FormData();
+  fd.append('ca', f);
+  fd.append('host', isToggled('use_local_broker') ? (CFG.local_broker_info || '').replace(/:\d+$/, '') : document.getElementById('mqtt_host').value.trim());
+  clientLog('-> POST action=mqtt_ca_upload (' + f.name + ', ' + f.size + ' Bytes)');
+  let r;
+  try { r = await (await fetch(API + '?action=mqtt_ca_upload', { method: 'POST', body: fd })).json(); }
+  catch (e) { r = { success: false, code: 'upload_failed' }; }
+  clientLog('<- mqtt_ca_upload: ' + JSON.stringify(r).slice(0, 200));
+  if (!r.success) {
+    toast({ too_large: 'Datei zu groß', not_a_certificate: 'Die Datei enthält kein Zertifikat (.crt/.pem erwartet)' }[r.code] || 'Hochladen fehlgeschlagen', false);
+    return;
+  }
+  toast('Zertifikat gespeichert - jetzt speichern und Verbindung testen', true);
+  if (r.suggested_servername && !document.getElementById('mqtt_tls_servername').value) {
+    document.getElementById('mqtt_tls_servername').value = r.suggested_servername;
+    markDirty();
+    toast('Zertifikat gespeichert. Es ist auf „' + r.suggested_servername + '“ ausgestellt - als Zertifikatsname eingetragen, bitte speichern.', true);
+  }
+  loadCaInfo();
+}
+async function removeCa() {
+  if (!confirm('Hochgeladenes Zertifikat entfernen?')) return;
+  const r = await api('mqtt_ca_remove', { method: 'POST', body: {} });
+  toast(r.success ? 'Zertifikat entfernt - bitte speichern' : 'Fehler', !!r.success);
+  loadCaInfo();
+}
+const MQTT_TEST_TEXT = {
+  tls_untrusted: 'Das Zertifikat des Brokers ist nicht vertrauenswürdig. Das passende Broker- bzw. CA-Zertifikat hochladen.',
+  tls_name: 'Das Zertifikat des Brokers ist auf einen anderen Namen ausgestellt als den eingetragenen Host.',
+  tls_expired: 'Das Zertifikat des Brokers ist abgelaufen oder noch nicht gültig (auch die Uhrzeit des LoxBerry prüfen).',
+  tls_on_plain_port: 'Unter diesem Port antwortet der Broker unverschlüsselt. TLS-Port prüfen (meist 8883).',
+  plain_on_tls_port: 'Der Broker hat die Verbindung sofort beendet - vermutlich ist das ein TLS-Port. TLS einschalten.',
+  auth: 'Der Broker hat Benutzername oder Passwort abgelehnt.',
+  refused: 'Unter dieser Adresse und diesem Port nimmt niemand Verbindungen an (Port falsch oder Broker aus).',
+  unreachable: 'Der Broker-Host ist nicht erreichbar (Name oder Adresse prüfen).',
+  timeout: 'Keine Antwort vom Broker (Firewall, falscher Port?).',
+  ca_file: 'Das hochgeladene Zertifikat ist nicht lesbar - bitte neu hochladen.',
+  other: 'Verbindung fehlgeschlagen.',
+};
+async function testMqtt() {
+  const el = document.getElementById('mqtt-test-result');
+  el.innerHTML = '<div class="hint">Teste Verbindung ...</div>';
+  const r = await api('mqtt_test');
+  if (r.ok) {
+    el.innerHTML = '<div class="status-bar"><span class="status-dot ok"></span><span>Verbindung OK: ' + esc(r.broker) + (r.tls ? ' (verschlüsselt)' : ' (unverschlüsselt)') + '</span></div>';
+    return;
+  }
+  let html = '<div class="status-bar"><span class="status-dot err"></span><span>' + esc(MQTT_TEST_TEXT[r.kind] || MQTT_TEST_TEXT.other) + '</span></div>';
+  if (r.suggested_servername) {
+    html += '<div class="hint">Das Zertifikat ist auf <strong>' + esc(r.suggested_servername) + '</strong> ausgestellt. <span class="card-toggle" onclick="applyServername(\'' + esc(r.suggested_servername) + '\')">als Zertifikatsname übernehmen</span></div>';
+  }
+  html += '<div class="hint mono" style="font-size:11px">' + esc(r.broker || '') + ' - ' + esc(r.message || r.error || '') + '</div>';
+  el.innerHTML = html;
+}
+function applyServername(n) {
+  document.getElementById('mqtt_tls_servername').value = n;
+  markDirty();
+  toast('Übernommen - bitte speichern und erneut testen', true);
 }
 function readMqtt() {
   return {
@@ -548,6 +658,9 @@ function readMqtt() {
     password: document.getElementById('mqtt_password').value,
     topic_prefix: document.getElementById('topic_prefix').value.trim() || 'miraibus/',
     client_id: document.getElementById('client_id').value.trim() || 'miraibus',
+    tls: isToggled('mqtt_tls'),
+    tls_port: parseInt(document.getElementById('mqtt_tls_port').value || '8883', 10),
+    tls_servername: document.getElementById('mqtt_tls_servername').value.trim(),
   };
 }
 

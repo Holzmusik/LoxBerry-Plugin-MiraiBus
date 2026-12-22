@@ -14,9 +14,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"miraibus/internal/regs"
@@ -76,6 +78,22 @@ type MQTTConfig struct {
 	Password       string `json:"password"`
 	TopicPrefix    string `json:"topic_prefix"`
 	ClientID       string `json:"client_id"`
+	// TLS: opt-in wie in abfallio/MiraiBridge. CAFile = in der Web-UI
+	// hochgeladenes Broker-/CA-Zertifikat (leer = System-CAs), Servername =
+	// Name, auf den das Broker-Zertifikat ausgestellt ist, falls er nicht
+	// zum Host passt (z.B. Host 127.0.0.1, Zertifikat "loxberry").
+	TLS        bool   `json:"tls"`
+	CAFile     string `json:"tls_ca_file"`
+	Servername string `json:"tls_servername"`
+}
+
+// Broker: URL fuer paho.
+func (m MQTTConfig) Broker() string {
+	scheme := "tcp"
+	if m.TLS {
+		scheme = "ssl"
+	}
+	return fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(m.Host, strconv.Itoa(m.Port)))
 }
 
 // APIConfig: lokale HTTP-Schnittstelle fuer die Web-UI (Live-Werte,
@@ -128,8 +146,18 @@ func (c *Config) normalize() []string {
 	var warn []string
 	w := func(format string, a ...any) { warn = append(warn, fmt.Sprintf(format, a...)) }
 
-	if c.MQTT.Port == 0 {
-		c.MQTT.Port = 1883
+	if c.MQTT.Port <= 0 || c.MQTT.Port > 65535 {
+		if c.MQTT.TLS {
+			c.MQTT.Port = 8883
+		} else {
+			c.MQTT.Port = 1883
+		}
+	}
+	if c.MQTT.Host != "" && !c.MQTT.TLS {
+		w("MQTT: Verbindung unverschluesselt - TLS wird empfohlen (Seite \"MQTT\")")
+	}
+	if c.MQTT.TLS && c.MQTT.Port == 1883 {
+		w("MQTT: TLS ist an, Port ist aber 1883 (ueblich fuer Klartext) - TLS-Port des Brokers ist meist 8883")
 	}
 	if c.MQTT.TopicPrefix == "" {
 		c.MQTT.TopicPrefix = "miraibus/"

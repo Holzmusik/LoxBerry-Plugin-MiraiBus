@@ -11,7 +11,7 @@ BACKUP_DIR="/tmp/miraibus-preupgrade-backup"
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-for f in config.json secret.key api.token; do
+for f in config.json secret.key api.token mqtt-ca.pem; do
   [ -f "$CFGDIR/$f" ] && cp -a "$CFGDIR/$f" "$BACKUP_DIR/$f"
 done
 exit 0

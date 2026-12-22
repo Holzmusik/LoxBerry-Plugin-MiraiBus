@@ -82,6 +82,9 @@ my $LBHOME        = $ENV{LBHOMEDIR} || '/opt/loxberry';
 # Uebergabedatei des Plattform-Plugins MiraiBase (optional, siehe README)
 my $HARDWAREJSON  = "$LBHOME/config/plugins/miraibase/hardware.json";
 my $DEVICE_TPLDIR = "$lbptemplatedir/devices";
+# MQTT-TLS: in der Web-UI hochgeladenes Broker-/CA-Zertifikat (fester Name,
+# kein frei waehlbarer Pfad - gleiches Konzept wie abfallio/MiraiBridge)
+my $CAFILE        = "$lbpconfigdir/mqtt-ca.pem";
 
 print $cgi->header(-type => 'application/json', -charset => 'utf-8', 'Cache-Control' => 'no-store');
 
@@ -125,6 +128,7 @@ my %CONFIG_DEFAULTS = (
     mqtt     => {
         use_local_broker => JSON::PP::true, host => '', port => 1883, username => '', password => '',
         topic_prefix => 'miraibus/', client_id => 'miraibus',
+        tls => JSON::PP::false, tls_port => 8883, tls_ca_file => '', tls_servername => '',
     },
     api      => { listen => '127.0.0.1:8571' },
 );
@@ -164,12 +168,41 @@ sub save_config {
     }
     $c{mqtt}{port} = ($c{mqtt}{port} // 1883) + 0;
 
+    # TLS: opt-in. Der TLS-Port ist ein eigenes Feld, weil LoxBerrys
+    # general.json nur den Klartext-Port kennt (bei "lokaler Broker" sonst
+    # immer 1883 = Klartext-Listener).
+    my $tls = $c{mqtt}{tls} && $c{mqtt}{tls} ne 'false' ? 1 : 0;
+    $c{mqtt}{tls} = $tls ? JSON::PP::true : JSON::PP::false;
+    my $tport = ($c{mqtt}{tls_port} // 8883);
+    $tport = 8883 unless $tport =~ /^\d{1,5}$/ && $tport >= 1 && $tport <= 65535;
+    $c{mqtt}{tls_port} = $tport + 0;
+    $c{mqtt}{port} = $tport + 0 if $tls;
+    my $sn = $c{mqtt}{tls_servername} // '';
+    $sn =~ s/^\s+|\s+$//g;
+    err('Ungueltiger Zertifikatsname (nur Buchstaben, Ziffern, Punkt und Bindestrich)')
+        unless $sn eq '' || (length($sn) <= 253 && $sn =~ /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/);
+    $c{mqtt}{tls_servername} = $sn;
+    $c{mqtt}{tls_ca_file} = (-s $CAFILE) ? $CAFILE : '';
+    delete $c{mqtt}{password_set};
+
+    write_config(\%c);
+    return \%c;
+}
+
+sub write_config {
+    my ($c) = @_;
     my $tmp = "$cfgfile.tmp";
     open(my $fh, '>', $tmp) or err("Konnte config.json nicht schreiben: $!");
-    print $fh JSON::PP->new->utf8->pretty->canonical->encode(\%c);
+    print $fh JSON::PP->new->utf8->pretty->canonical->encode($c);
     close $fh;
     rename($tmp, $cfgfile) or err("Konnte config.json nicht ersetzen: $!");
-    return \%c;
+}
+
+sub run_json {
+    my (@cmd) = @_;
+    my ($rc, $o) = run_capture(@cmd);
+    my $res = eval { JSON::PP->new->utf8->decode($o // '') };
+    return ref($res) eq 'HASH' ? $res : undef;
 }
 
 sub validate_config {
@@ -309,6 +342,7 @@ if ($action eq 'config') {
     $cfg->{local_broker_info} = $broker ? "$broker->{host}:$broker->{port}" : '';
     $cfg->{mqtt}{password_set} = length($cfg->{mqtt}{password} // '') ? JSON::PP::true : JSON::PP::false;
     $cfg->{mqtt}{password} = '';
+    $cfg->{mqtt_ca_present} = (-s $CAFILE) ? JSON::PP::true : JSON::PP::false;
     out($cfg);
 }
 elsif ($action eq 'meta') {
@@ -340,6 +374,50 @@ elsif ($action eq 'service_restart') {
     applog("Neustart von $SERVICE angefordert");
     my (undef, $o) = run_capture('sudo', 'systemctl', 'restart', $SERVICE);
     out({ ok => JSON::PP::true, output => $o });
+}
+# -- MQTT ueber TLS: Zertifikat hochladen/anzeigen/entfernen, Verbindungstest
+elsif ($action eq 'mqtt_ca_upload') {
+    err('Nur per POST') unless $method eq 'POST';
+    my $up = $cgi->upload('ca');
+    out({ success => JSON::PP::false, code => 'upload_failed' }) unless $up;
+    my $data = '';
+    binmode $up;
+    read($up, $data, 65537);
+    out({ success => JSON::PP::false, code => 'too_large' }) if length($data) > 65536;
+    my $tmp = "/tmp/miraibus_ca_upload_$$";
+    open(my $fh, '>:raw', $tmp) or out({ success => JSON::PP::false, code => 'upload_failed' });
+    print $fh $data;
+    close $fh;
+    my $host = $cgi->param('host') // '';
+    $host = '' unless $host =~ /^[A-Za-z0-9.:\[\]-]{1,253}$/;
+    my $res = run_json($BIN, 'ca-import', $tmp, $CAFILE, $host);
+    unlink $tmp;
+    out({ success => JSON::PP::false, code => 'upload_failed' }) unless $res;
+    if ($res->{success}) {
+        my $c = load_config();
+        $c->{mqtt}{tls_ca_file} = $CAFILE;
+        write_config($c);
+        applog("MQTT-TLS: Zertifikat gespeichert ($res->{info}{subject})");
+    } else {
+        applog("MQTT-TLS: Zertifikat abgelehnt ($res->{code})");
+    }
+    out($res);
+}
+elsif ($action eq 'mqtt_ca_info') {
+    out({ path => '', info => undef }) unless -s $CAFILE;
+    out(run_json($BIN, 'ca-info', $CAFILE) || { path => $CAFILE, info => undef });
+}
+elsif ($action eq 'mqtt_ca_remove') {
+    err('Nur per POST') unless $method eq 'POST';
+    unlink $CAFILE if -f $CAFILE;
+    my $c = load_config();
+    $c->{mqtt}{tls_ca_file} = '';
+    write_config($c);
+    applog('MQTT-TLS: Zertifikat entfernt');
+    out({ success => JSON::PP::true });
+}
+elsif ($action eq 'mqtt_test') {
+    out(run_json($BIN, 'mqtt-test', $cfgfile) || { ok => JSON::PP::false, kind => 'other', message => 'Keine Antwort vom Verbindungstest' });
 }
 elsif ($action eq 'api_log') {
     out({ log => tail_log("$lbplogdir/api.log", 150) });

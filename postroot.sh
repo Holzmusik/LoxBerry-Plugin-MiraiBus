@@ -72,7 +72,7 @@ fi
 # ── Einstellungen aus preupgrade.sh zurueckholen (LoxBerry loescht
 # "$CFGDIR" bei jedem Update komplett, siehe froniusmqtt) ─────────────────
 BACKUP_DIR="/tmp/miraibus-preupgrade-backup"
-for f in config.json secret.key api.token; do
+for f in config.json secret.key api.token mqtt-ca.pem; do
   [ -f "$BACKUP_DIR/$f" ] && cp -a "$BACKUP_DIR/$f" "$CFGDIR/$f"
 done
 rm -rf "$BACKUP_DIR"

@@ -11,6 +11,9 @@
 //	miraibus encrypt <config>   Klartext von STDIN -> Chiffrat (STDOUT)
 //	miraibus decrypt <config>   Chiffrat von STDIN -> Klartext
 //	miraibus validate <config> [hardware.json]  prueft config.json, Warnungen als JSON
+//	miraibus ca-import <datei> <ziel> [host]     MQTT-TLS: Zertifikat pruefen und ablegen
+//	miraibus ca-info <datei>                     MQTT-TLS: Zertifikat beschreiben
+//	miraibus mqtt-test <config>                  MQTT: Verbindungstest mit gespeicherten Einstellungen
 package main
 
 import (
@@ -95,6 +98,21 @@ func main() {
 		case "encrypt", "decrypt":
 			runCrypto(os.Args[1], os.Args[2])
 			return
+		case "ca-info":
+			runCAInfo(os.Args[2])
+			return
+		case "mqtt-test":
+			runMQTTTest(os.Args[2])
+			return
+		case "ca-import":
+			if len(os.Args) >= 4 {
+				host := ""
+				if len(os.Args) >= 5 {
+					host = os.Args[4]
+				}
+				runCAImport(os.Args[2], os.Args[3], host)
+				return
+			}
 		case "validate":
 			hw := os.Getenv("MIRAIBUS_HARDWARE")
 			if len(os.Args) >= 4 {
@@ -137,8 +155,8 @@ func main() {
 	br.Connect()
 	defer br.Disconnect()
 
-	log.Printf("miraibus gestartet - %d aktive(r) Port(s), %d Geraet(e), MQTT %s:%d, Prefix %q",
-		len(ports), len(cfg.Devices), cfg.MQTT.Host, cfg.MQTT.Port, cfg.MQTT.TopicPrefix)
+	log.Printf("miraibus gestartet - %d aktive(r) Port(s), %d Geraet(e), MQTT %s, Prefix %q",
+		len(ports), len(cfg.Devices), cfg.MQTT.Broker(), cfg.MQTT.TopicPrefix)
 	if len(ports) == 0 {
 		log.Print("Hinweis: kein Port aktiv - in der Web-UI unter \"Ports\" einrichten")
 	}
