@@ -1,0 +1,31 @@
+{
+  "id": "eastron_sdm630",
+  "label": "Eastron SDM630 (3-phasig)",
+  "manufacturer": "Eastron",
+  "description": "Input-Register, alle Werte float32 (IEEE 754, höchstwertiges Wort zuerst). Ab Werk: Modbus-Adresse 1, 9600 Baud, 8N1. Höchstens 40 Werte (80 Register) pro Anfrage.",
+  "verified": false,
+  "note": "Registeradressen nach dem Eastron-Protokolldokument (SDM630 Modbus Protocol) eingetragen; noch nicht an einem echten Zähler geprüft.",
+  "serial": { "baud": 9600, "parity": "N", "stop_bits": 1 },
+  "poll_interval_seconds": 10,
+  "max_gap": 10,
+  "max_block": 80,
+  "registers": [
+    { "name": "voltage_l1",      "label": "Spannung L1",            "unit": "V",   "table": "input", "address": 0,   "type": "float32", "decimals": 1 },
+    { "name": "voltage_l2",      "label": "Spannung L2",            "unit": "V",   "table": "input", "address": 2,   "type": "float32", "decimals": 1 },
+    { "name": "voltage_l3",      "label": "Spannung L3",            "unit": "V",   "table": "input", "address": 4,   "type": "float32", "decimals": 1 },
+    { "name": "current_l1",      "label": "Strom L1",               "unit": "A",   "table": "input", "address": 6,   "type": "float32", "decimals": 2 },
+    { "name": "current_l2",      "label": "Strom L2",               "unit": "A",   "table": "input", "address": 8,   "type": "float32", "decimals": 2 },
+    { "name": "current_l3",      "label": "Strom L3",               "unit": "A",   "table": "input", "address": 10,  "type": "float32", "decimals": 2 },
+    { "name": "power_l1",        "label": "Wirkleistung L1",        "unit": "W",   "table": "input", "address": 12,  "type": "float32", "decimals": 0 },
+    { "name": "power_l2",        "label": "Wirkleistung L2",        "unit": "W",   "table": "input", "address": 14,  "type": "float32", "decimals": 0 },
+    { "name": "power_l3",        "label": "Wirkleistung L3",        "unit": "W",   "table": "input", "address": 16,  "type": "float32", "decimals": 0 },
+    { "name": "power_factor_l1", "label": "Leistungsfaktor L1",     "unit": "",    "table": "input", "address": 30,  "type": "float32", "decimals": 3 },
+    { "name": "power_factor_l2", "label": "Leistungsfaktor L2",     "unit": "",    "table": "input", "address": 32,  "type": "float32", "decimals": 3 },
+    { "name": "power_factor_l3", "label": "Leistungsfaktor L3",     "unit": "",    "table": "input", "address": 34,  "type": "float32", "decimals": 3 },
+    { "name": "power_total",     "label": "Wirkleistung gesamt",    "unit": "W",   "table": "input", "address": 52,  "type": "float32", "decimals": 0 },
+    { "name": "frequency",       "label": "Netzfrequenz",           "unit": "Hz",  "table": "input", "address": 70,  "type": "float32", "decimals": 2 },
+    { "name": "energy_import",   "label": "Energie Bezug",          "unit": "kWh", "table": "input", "address": 72,  "type": "float32", "decimals": 2 },
+    { "name": "energy_export",   "label": "Energie Einspeisung",    "unit": "kWh", "table": "input", "address": 74,  "type": "float32", "decimals": 2 },
+    { "name": "energy_total",    "label": "Energie gesamt",         "unit": "kWh", "table": "input", "address": 342, "type": "float32", "decimals": 2 }
+  ]
+}

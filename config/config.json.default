@@ -1,0 +1,16 @@
+{
+  "ports": [],
+  "devices": [],
+  "mqtt": {
+    "use_local_broker": true,
+    "host": "",
+    "port": 1883,
+    "username": "",
+    "password": "",
+    "topic_prefix": "miraibus/",
+    "client_id": "miraibus"
+  },
+  "api": {
+    "listen": "127.0.0.1:8571"
+  }
+}

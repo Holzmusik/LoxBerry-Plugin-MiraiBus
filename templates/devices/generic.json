@@ -1,0 +1,11 @@
+{
+  "id": "generic",
+  "label": "Leeres Modbus-Gerät (Register selbst eintragen)",
+  "manufacturer": "",
+  "description": "Für Geräte ohne Vorlage. Die Registertabelle steht im Datenblatt des Geräts (meist Kapitel \"Modbus\" oder \"Communication protocol\"). Auf der Seite \"Diagnose\" lassen sich einzelne Register vorher testweise lesen.",
+  "serial": { "baud": 9600, "parity": "N", "stop_bits": 1 },
+  "poll_interval_seconds": 10,
+  "max_gap": 0,
+  "max_block": 0,
+  "registers": []
+}

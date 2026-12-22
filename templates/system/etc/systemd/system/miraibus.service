@@ -1,0 +1,22 @@
+[Unit]
+Description=MiraiBus Feldbusse -> MQTT (LoxBerry Plugin)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=MIRAIBUS_CONFIG=REPLACELBPCONFIGDIR/config.json
+Environment=MIRAIBUS_HARDWARE=REPLACEHARDWAREJSON
+ExecStart=REPLACELBPBINDIR/miraibus
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:REPLACELBPLOGDIR/miraibus.log
+StandardError=append:REPLACELBPLOGDIR/miraibus.log
+User=loxberry
+Group=loxberry
+# Serielle Schnittstellen (/dev/ttySC*, /dev/ttyUSB*, ...) gehoeren unter
+# Raspberry Pi OS der Gruppe dialout.
+SupplementaryGroups=dialout
+
+[Install]
+WantedBy=multi-user.target
