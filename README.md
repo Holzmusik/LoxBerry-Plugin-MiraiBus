@@ -110,7 +110,11 @@ Vorlagen liegen in `templates/devices/*.json`. Beim Anlegen eines Geräts wird
 die Registertabelle in die Konfiguration kopiert; spätere Änderungen an einer
 Vorlage wirken also nicht auf schon angelegte Geräte. Die Vorlage
 **Eastron SDM630** ist nach dem Herstellerdokument eingetragen, aber noch
-nicht an einem echten Zähler geprüft.
+nicht an einem echten Zähler geprüft. Die Vorlage **Growatt Wechselrichter**
+(einphasig, 1 Strang) stammt aus einer laufenden Loxone-Anlage und ist mit
+MiraiBus noch nicht am Gerät geprüft; am Port 1000 ms Timeout und 300 ms
+Pause einstellen. Nachts schläft der Wechselrichter, das Gerät steht dann auf
+offline.
 
 ## Aufbau
 
