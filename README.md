@@ -112,7 +112,7 @@ Vorlage wirken also nicht auf schon angelegte Geräte. Die Vorlage
 **Eastron SDM630** ist nach dem Herstellerdokument eingetragen, aber noch
 nicht an einem echten Zähler geprüft. Die Vorlage **Growatt Wechselrichter**
 (einphasig, 1 Strang) stammt aus einer laufenden Loxone-Anlage und ist mit
-MiraiBus noch nicht am Gerät geprüft; am Port 1000 ms Timeout und 300 ms
+MiraiBus am Gerät geprüft (Messwerte und Leistungsbegrenzung); am Port 1000 ms Timeout und 300 ms
 Pause einstellen. Nachts schläft der Wechselrichter, das Gerät steht dann auf
 offline.
 
